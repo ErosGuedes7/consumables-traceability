@@ -168,7 +168,8 @@ const clear=e=>{e.textContent='';return e};
 let units=new Map(), pos=new Map(), txs=[];
 let db=null, assets=null;
 let mode='issue', tab='issue', cur=null;
-const norm=s=>String(s||'').trim().toUpperCase().replace(/[\/\\\s#?%]/g,'_');
+const norm=s=>String(s||'').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\ufeff]/g,'').trim().toUpperCase().replace(/[\/\\\s#?%]/g,'_');
+const errMsg=e=>(e&&(e.message||(typeof e==='string'?e:'')))||'Unexpected error, please try again';
 const nowIso=()=>new Date().toISOString();
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?Math.round(n*10000)/10000:NaN};
@@ -186,7 +187,7 @@ const qtyTxt=(q,u)=>q+' '+(u||'');
 
 function issuedByJob(barcode){
   const m=new Map();
-  for(const t of txs){if(t.barcode!==barcode)continue;
+  for(const t of txs){if(norm(t.barcode)!==barcode)continue;
     const k=t.engine+'||'+t.wo;const r=m.get(k)||{engine:t.engine,wo:t.wo,qty:0};
     if(t.type==='issue')r.qty+=t.qty;else if(t.type==='return')r.qty-=t.qty;m.set(k,r)}
   return [...m.values()].map(r=>({...r,qty:Math.round(r.qty*10000)/10000})).filter(r=>r.qty>0);
@@ -211,6 +212,24 @@ const need=()=>{if(!db)throw new Error('Shared database not available')};
 async function putUnit(u){need();await db.doc('units/'+norm(u.barcode)).set(u)}
 async function setUnitQty(u,qty){need();await db.doc('units/'+norm(u.barcode)).update({qty})}
 async function putTx(t){need();await db.doc('tx/'+t.id).set(t)}
+/* Local overlay so back-to-back scans see our own writes before the (possibly stale/in-flight) snapshots arrive. */
+const ovlQty=new Map(), pendTx=new Map(), goneTx=new Map(); let txBase=[];
+const OVL_MS=8000;
+function rebuildTx(){const now=Date.now();
+  for(const [k,v] of pendTx)if(now-v.t>OVL_MS)pendTx.delete(k);
+  for(const [k,v] of goneTx)if(now-v>OVL_MS)goneTx.delete(k);
+  txs=[...[...pendTx.values()].map(x=>x.tx),...txBase].filter(t=>!goneTx.has(t.id)).sort((a,b)=>a.ts<b.ts?1:a.ts>b.ts?-1:0)}
+function setLocalQty(u,qty){const id=norm(u.barcode);ovlQty.set(id,{qty,t:Date.now()});const c=units.get(id);if(c)c.qty=qty;u.qty=qty}
+let chain=Promise.resolve();
+const serial=fn=>{const r=chain.then(fn,fn);chain=r.catch(()=>{});return r};
+/* Write a move: tx first, then qty; if the qty write fails the tx is removed again so the ledger never diverges. */
+async function commitMove(fresh,t,nq){
+  const old=fresh.qty;need();
+  pendTx.set(t.id,{tx:t,t:Date.now()});setLocalQty(fresh,nq);rebuildTx();
+  try{await putTx(t)}catch(e){pendTx.delete(t.id);setLocalQty(fresh,old);rebuildTx();throw e}
+  try{await setUnitQty(fresh,nq)}catch(e){setLocalQty(fresh,old);pendTx.delete(t.id);goneTx.set(t.id,Date.now());rebuildTx();try{await db.doc('tx/'+t.id).delete()}catch(e2){}throw e}
+  renderRecent();updateUndo();
+}
 
 /* ---------- ISSUE / RETURN ---------- */
 const job=()=>({engine:$('engine').value.trim(),wo:$('wo').value.trim(),op:$('op').value.trim()});
@@ -243,7 +262,7 @@ function showPanel(u,kind,jobs,defQty){
   const sel=kind==='return'?h('select',{id:'curjob'},jobs.map((j,i)=>h('option',{value:String(i)},`${j.wo} · Eng ${j.engine} · ${j.qty} ${u.uom} out`))):null;
   const go=async()=>{const q=num(qIn.value);const j=kind==='return'?jobs[+sel.value]:jobs[0];
     if(!(q>0)){say('bad','Enter a quantity greater than 0');return}
-    try{if(kind==='issue')await doIssue(u,q,j.engine,j.wo);else await doReturn(u,q,j.engine,j.wo)}catch(e){say('bad','Could not save',e&&e.message)}};
+    try{if(kind==='issue')await doIssue(u,q,j.engine,j.wo);else await doReturn(u,q,j.engine,j.wo)}catch(e){say('bad','Could not save',errMsg(e))}};
   qIn.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go()}});
   const box=clear($('cur'));
   box.append(h('div',{class:'curunit'},
@@ -260,38 +279,49 @@ function showPanel(u,kind,jobs,defQty){
 }
 const kv=(k,v)=>h('div',{},h('b',{},k),v==null||v===''?'-':v);
 
-async function doIssue(u,q,engine,wo){
+const doIssue=(u,q,engine,wo)=>serial(()=>doIssue_(u,q,engine,wo));
+const doReturn=(u,q,engine,wo)=>serial(()=>doReturn_(u,q,engine,wo));
+async function doIssue_(u,q,engine,wo){
   q=Math.round(q*10000)/10000;
   const fresh=units.get(norm(u.barcode))||u;
   if(q>fresh.qty){say('bad','Only '+qtyTxt(fresh.qty,fresh.uom)+' on hand');return}
   const left=Math.round((fresh.qty-q)*10000)/10000;
   const t={id:newId(),ts:nowIso(),type:'issue',barcode:fresh.barcode,qty:q,uom:fresh.uom,engine,wo,op:job().op,partNo:fresh.partNo,lot:fresh.lot||'',po:fresh.po||''};
-  try{need();fresh.qty=left;await setUnitQty(fresh,left);await putTx(t)}catch(e){fresh.qty=left+q;say('bad','Could not save',e&&e.message);return}
+  if(expInfo(fresh).d<0){say('bad',fresh.barcode+' is EXPIRED ('+fresh.expiry+')','Cannot be issued. Quarantine it.');return}
+  try{await commitMove(fresh,t,left)}catch(e){say('bad','Could not save',errMsg(e));return}
   cur=null;clear($('cur'));
   const ex=expInfo(fresh);
   say(ex.k==='warn'?'warn':'ok',`Issued ${qtyTxt(q,fresh.uom)} of ${fresh.barcode} to ${wo} · Eng ${engine}`,`${unitLine(fresh)} · ${qtyTxt(left,fresh.uom)} left`+(ex.k==='warn'?' · expires soon: '+ex.t:''));
   updateUndo();$('scan').focus();
 }
-async function doReturn(u,q,engine,wo){
+async function doReturn_(u,q,engine,wo){
   q=Math.round(q*10000)/10000;
   const fresh=units.get(norm(u.barcode))||u;
   const j=issuedByJob(norm(fresh.barcode)).find(x=>x.engine===engine&&x.wo===wo);
   if(!j||q>j.qty){say('bad','Only '+(j?j.qty:0)+' '+fresh.uom+' out on that work order');return}
   const nq=Math.round((fresh.qty+q)*10000)/10000;
   const t={id:newId(),ts:nowIso(),type:'return',barcode:fresh.barcode,qty:q,uom:fresh.uom,engine,wo,op:job().op,partNo:fresh.partNo,lot:fresh.lot||'',po:fresh.po||''};
-  try{need();await setUnitQty(fresh,nq);await putTx(t)}catch(e){say('bad','Could not save',e&&e.message);return}
+  try{await commitMove(fresh,t,nq)}catch(e){say('bad','Could not save',errMsg(e));return}
   cur=null;clear($('cur'));
   say('ok',`Returned ${qtyTxt(q,fresh.uom)} of ${fresh.barcode} to stock`,`From ${wo} · Eng ${engine} · now ${qtyTxt(nq,fresh.uom)} on hand`);
   updateUndo();$('scan').focus();
 }
 const lastMove=()=>txs.find(t=>t.type==='issue'||t.type==='return');
+let undoBusy=false;
 async function undoLast(){
-  const t=lastMove();if(!t)return;
-  const u=units.get(norm(t.barcode));if(!u){say('bad','Item not found');return}
-  const nq=Math.round((u.qty+(t.type==='issue'?t.qty:-t.qty))*10000)/10000;
-  if(nq<0){say('bad','Cannot undo: would make stock negative');return}
-  try{need();await setUnitQty(u,nq);await db.doc('tx/'+t.id).delete()}catch(e){say('bad','Undo failed',e&&e.message);return}
-  say('ok',`Undid ${t.type} of ${qtyTxt(t.qty,t.uom)} · ${t.barcode}`,t.type==='issue'?'Stock restored.':`Item is back out on ${t.wo} · Eng ${t.engine}.`);
+  if(undoBusy)return;const t=lastMove();if(!t)return;
+  undoBusy=true;$('undo').disabled=true;
+  try{await serial(async()=>{
+    if(!txs.some(x=>x.id===t.id)){say('bad','Nothing to undo','That transaction was already removed.');return}
+    const u=units.get(norm(t.barcode));if(!u){say('bad','Item not found');return}
+    const nq=Math.round((u.qty+(t.type==='issue'?t.qty:-t.qty))*10000)/10000;
+    if(nq<0){say('bad','Cannot undo: would make stock negative');return}
+    const old=u.qty;
+    try{need();setLocalQty(u,nq);await setUnitQty(u,nq)}catch(e){setLocalQty(u,old);say('bad','Undo failed',errMsg(e));return}
+    goneTx.set(t.id,Date.now());rebuildTx();
+    try{await db.doc('tx/'+t.id).delete()}catch(e){goneTx.delete(t.id);rebuildTx();setLocalQty(u,old);try{await setUnitQty(u,old)}catch(e2){}say('bad','Undo failed',errMsg(e));return}
+    say('ok',`Undid ${t.type} of ${qtyTxt(t.qty,t.uom)} · ${t.barcode}`,t.type==='issue'?'Stock restored.':`Item is back out on ${t.wo} · Eng ${t.engine}.`);
+  })}finally{undoBusy=false;updateUndo()}
 }
 function updateUndo(){const b=$('undo'),t=lastMove();b.disabled=!t;b.textContent=t?`Undo last: ${t.type} ${t.qty} ${t.uom} · ${t.barcode}`:'Undo last transaction'}
 function renderRecent(){
@@ -330,8 +360,8 @@ async function setPO(id,patch){try{need();await db.doc('pos/'+id).update(patch)}
 function alert_(m){const e=$('modalerr');if(e)e.textContent=m;else say('bad',m)}
 
 function openModal(){$('ovl').classList.add('on')}
-function closeModal(){$('ovl').classList.remove('on');clear($('modal'))}
-$('ovl').addEventListener('mousedown',e=>{if(e.target===$('ovl')&&!$('modal').querySelector('[data-busy]'))closeModal()});
+function closeModal(){if($('modal').hasAttribute('data-busy'))return;$('ovl').classList.remove('on');clear($('modal'))}
+$('ovl').addEventListener('mousedown',e=>{if(e.target===$('ovl')&&!$('modal').hasAttribute('data-busy'))closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ovl').classList.contains('on'))closeModal()});
 
 function newPOModal(){
@@ -398,11 +428,15 @@ function receiveModal(poId,li){
         const u={barcode:id,partNo:l.partNo,desc:l.desc,uom:l.uom,qty:q,qtyRecv:q,lot:f.lot.value.trim(),mfg:f.mfg.value||'',shelfLife:f.noexp.checked?'':(f.life.value||''),expiry:f.noexp.checked?'':f.exp.value,
           storage,location:f.loc.value.trim(),cocId,cocName,po:p.number,poId:p.id,poLine:li+1,supplier:p.supplier,notes:f.notes.value.trim(),receivedAt:ts,receivedBy:job().op};
         units.set(id,u);created.push(u)}
-      for(const u of created){await putUnit(u);await putTx({id:newId(),ts,type:'receive',barcode:u.barcode,qty:q,uom:u.uom,engine:'',wo:'',op:job().op,partNo:u.partNo,lot:u.lot,po:p.number})}
-      const lines=p.lines.map((x,i)=>i===li?{...x,received:Math.round(((x.received||0)+q*c)*10000)/10000}:x);
-      await db.doc('pos/'+p.id).update({lines});
+      const written=[];
+      try{
+        for(const u of created){await putUnit(u);written.push('units/'+norm(u.barcode));const tid=newId();await putTx({id:tid,ts,type:'receive',barcode:u.barcode,qty:q,uom:u.uom,engine:'',wo:'',op:job().op,partNo:u.partNo,lot:u.lot,po:p.number});written.push('tx/'+tid)}
+        const cp=pos.get(p.id)||p;
+        const lines=cp.lines.map((x,i)=>i===li?{...x,received:Math.round(((x.received||0)+q*c)*10000)/10000}:x);
+        await db.doc('pos/'+p.id).update({lines});
+      }catch(e){for(const u of created)units.delete(norm(u.barcode));for(const w of written.reverse()){try{await db.doc(w).delete()}catch(e2){}}throw e}
       labelsView(p,l,created);
-    }catch(e){err.textContent=e.message||'Save failed';btn.disabled=false;btn.textContent='Receive into stock';$('modal').removeAttribute('data-busy')}};
+    }catch(e){err.textContent=errMsg(e);btn.disabled=false;btn.textContent='Receive into stock';$('modal').removeAttribute('data-busy')}};
   clear($('modal')).append(h('h2',{},`Receive · ${p.number} · line ${li+1}`),
     h('div',{class:'kv'},kv('Supplier',p.supplier),kv('Part',l.partNo),kv('Description',l.desc),kv('Ordered',qtyTxt(l.qty,l.uom)),kv('Outstanding',qtyTxt(outst,l.uom))),
     h('div',{class:'grid'},h('div',{},h('label',{},'Qty per container ('+l.uom+')'),f.qty),h('div',{},h('label',{},'Number of containers'),f.count),h('div',{},h('label',{},'Lot / batch no.'),f.lot)),total,
@@ -515,7 +549,7 @@ function setTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.cl
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)});
 function setMode(m){mode=m;$('m-issue').classList.toggle('on',m==='issue');$('m-ret').classList.toggle('on',m==='ret');cur=null;clear($('cur'));sayClear();$('scan').focus()}
 $('m-issue').onclick=()=>setMode('issue');$('m-ret').onclick=()=>setMode('ret');
-$('scan').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value;e.target.value='';onScan(v).catch(er=>say('bad','Error',er&&er.message))}});
+$('scan').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value;e.target.value='';onScan(v).catch(er=>say('bad','Error',errMsg(er)))}});
 $('undo').onclick=undoLast;
 $('newpo').onclick=newPOModal;
 $('stpdf').onclick=()=>exportStockPdf();
@@ -530,8 +564,8 @@ function renderAll(){renderRecent();updateUndo();renderPOs();renderStock();if(ta
 function start(){
   $('conn').textContent='shared database';
   db.collection('pos').onSnapshot(s=>{pos=new Map(s.docs.map(d=>[d.id,d.data()]));renderPOs()});
-  db.collection('units').onSnapshot(s=>{units=new Map(s.docs.map(d=>[norm(d.data().barcode),d.data()]));renderStock();if(tab==='trace')renderTrace()});
-  db.collection('tx').orderBy('ts','desc').limit(3000).onSnapshot(s=>{txs=s.docs.map(d=>d.data());renderRecent();updateUndo();renderLog();if(tab==='trace')renderTrace()});
+  db.collection('units').onSnapshot(s=>{units=new Map(s.docs.map(d=>[norm(d.data().barcode),d.data()]));const now=Date.now();for(const [k,o] of ovlQty){const u=units.get(k);if(!u||u.qty===o.qty||now-o.t>OVL_MS)ovlQty.delete(k);else u.qty=o.qty}renderStock();if(tab==='trace')renderTrace()});
+  db.collection('tx').orderBy('ts','desc').limit(3000).onSnapshot(s=>{txBase=s.docs.map(d=>d.data());for(const t of txBase)pendTx.delete(t.id);const ids=new Set(txBase.map(t=>t.id));for(const k of [...goneTx.keys()])if(!ids.has(k))goneTx.delete(k);rebuildTx();renderRecent();updateUndo();renderLog();if(tab==='trace')renderTrace()});
 }
 setMode('issue');renderAll();renderTrace();
 let t10=setTimeout(()=>{$('conn').textContent='database unavailable'},10000);
