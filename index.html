@@ -71,13 +71,114 @@ td.num{text-align:right;white-space:nowrap}
 .hist{margin-top:8px;font-size:13px}
 .unit{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
 .unit h3{margin:0 0 4px;font-size:16px}
+
+/* ===== design layer ===== */
+:root{--r:12px;--shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);--accbg:#e6efff;--accink:#fff;--hd:#0f2a52;--hdink:#fff}
+@media(prefers-color-scheme:dark){:root{--shadow:0 1px 2px rgba(0,0,0,.5);--accbg:#17284a;--accink:#07101f;--hd:#0b1424;--warn:#ffd166;--bad:#ff9d94;--zebra:rgba(255,255,255,.03)}}
+:root{--zebra:rgba(20,40,80,.035)}
+body{-webkit-text-size-adjust:100%}
+a,button,input,select,textarea,summary{touch-action:manipulation}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:focus-visible,.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header{background:var(--hd);color:var(--hdink);border-bottom:0;padding:14px 20px}
+header h1{font-size:19px;letter-spacing:.01em}
+header h1 span{font-weight:400;opacity:.75;font-size:14px;margin-left:6px}
+header .pill{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.25);color:#fff;font-weight:600;padding:5px 12px}
+header .pill.ok::before,header .pill.bad::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:#5fd39a}
+header .pill.bad::before{background:#ff8a80}
+nav{padding:8px 12px 0;gap:6px;position:sticky;top:0;z-index:20;box-shadow:var(--shadow)}
+nav button{min-height:48px;padding:10px 18px;font-size:16px;border-radius:10px 10px 0 0;transition:background .15s,color .15s}
+nav button:hover{background:var(--accbg);color:var(--acc)}
+nav button.on{color:var(--acc);background:var(--accbg);border-bottom-width:4px}
+main{padding:18px 16px 60px;gap:16px}
+.pane,.pane.on{gap:16px}
+.card{box-shadow:var(--shadow);border-radius:var(--r);padding:18px}
+.card>label:first-child,.card h2.sec{font-size:13px}
+label{font-size:12.5px}
+input[type=text],input[type=date],input[type=number],select,textarea{min-height:46px;font-size:16px;border-width:1.5px}
+input[type=file]{font-size:14px;max-width:100%}
+input[type=checkbox]{width:22px;height:22px;vertical-align:middle;margin-right:8px;accent-color:var(--acc)}
+input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--bad);background:var(--badbg)}
+.fielderr{color:var(--bad);font-size:13px;font-weight:600;margin-top:4px}
+.btn{min-height:44px;padding:10px 18px;font-size:15px;border-radius:10px;font-weight:600;transition:border-color .15s,background .15s,transform .05s}
+.btn:active:not(:disabled){transform:translateY(1px)}
+.btn.sm{min-height:38px;padding:6px 14px;font-size:14px}
+.btn.pri:hover:not(:disabled){filter:brightness(1.08)}
+:root{--priink:#fff}@media(prefers-color-scheme:dark){:root{--priink:#07101f}}
+.btn.pri{color:var(--priink)}
+.mode{border-width:2px;border-radius:12px}
+.mode button{min-height:60px;font-size:18px;letter-spacing:.02em}
+.mode button.on.issue{background:var(--acc);color:var(--priink)}.mode button.on.ret{background:var(--ok);color:var(--priink)}
+.mode button:not(.on):hover{background:var(--accbg)}
+.scanwrap{position:relative}
+#scan{font-size:30px;padding:20px 18px;min-height:76px;border:3px solid var(--acc);background:var(--card);border-radius:14px;font-weight:600;letter-spacing:.03em}
+#scan:focus{outline:4px solid color-mix(in srgb,var(--acc) 35%,transparent);outline-offset:2px;box-shadow:0 0 0 1px var(--acc)}
+body.m-ret #scan{border-color:var(--ok)}
+#scanlbl{font-size:15px;color:var(--ink)}
+#msg{margin-top:14px;padding:18px 20px 18px 74px;border-radius:14px;font-size:20px;line-height:1.3;border:2px solid transparent;position:relative;min-height:84px}
+#msg::before{position:absolute;left:18px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:26px;font-weight:800;color:var(--card);line-height:1}
+#msg.ok{border-color:var(--ok)}#msg.ok::before{content:"\2713";background:var(--ok)}
+#msg.bad{border-color:var(--bad)}#msg.bad::before{content:"\2715";background:var(--bad)}
+#msg.warn{border-color:var(--warn)}#msg.warn::before{content:"!";background:var(--warn)}
+#msg .big{display:block;font-size:13px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;margin-bottom:2px}
+#msg small{font-size:15px;opacity:.95;margin-top:4px}
+#msg .onhand{display:block;margin-top:6px;font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+#msg .onhand i{font-style:normal;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-right:8px;opacity:.85}
+@keyframes pop{from{transform:scale(.98);opacity:.4}to{transform:none;opacity:1}}
+#msg.ok,#msg.bad,#msg.warn{animation:pop .18s ease-out}
+.curunit{border-width:3px;border-radius:14px;padding:16px;background:var(--card)}
+.curunit .kv{font-size:16px}
+.curunit .kv b{font-size:11.5px}
+#curq{font-size:28px;font-weight:700;min-height:64px;text-align:center}
+#cur .btn{min-height:56px;font-size:17px}
+table{font-size:14.5px}
+th,td{padding:10px 8px}
+.scroll{overflow:auto;max-height:70vh;-webkit-overflow-scrolling:touch;border-radius:8px}
+th{position:sticky;top:0;background:var(--card);z-index:2;box-shadow:inset 0 -2px 0 var(--line);border-bottom:0}
+tr:nth-child(even) td{background:var(--zebra)}
+tr:hover td{background:var(--accbg)}
+.tag{font-size:12px;padding:3px 10px}
+.tag.ok::before{content:"\2713 "}.tag.bad::before{content:"\2715 "}.tag.warn::before{content:"! "}
+.empty{text-align:center;padding:28px 12px;font-size:15px;border:2px dashed var(--line);border-radius:12px;margin:4px 0}
+.card.empty{background:var(--card)}
+.po{border-left:5px solid var(--line)}
+.ovl{background:rgba(8,14,25,.62);padding:16px}
+.modal{border-radius:16px;padding:0;max-width:780px;margin:auto;box-shadow:0 20px 60px rgba(0,0,0,.4);overflow:hidden}
+.modal h2{margin:0;padding:16px 22px;font-size:19px;background:var(--hd);color:var(--hdink)}
+.modal>:not(h2){margin-left:22px;margin-right:22px}
+.modal>h2+*{margin-top:16px}
+.modal>:last-child{margin-bottom:20px}
+.msec{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;background:var(--bg)}
+.msec>h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--acc)}
+.msec input[type=text],.msec input[type=date],.msec input[type=number],.msec select{background:var(--card)}
+.err{background:var(--badbg);border:1px solid var(--bad);border-radius:8px;padding:10px 12px;font-weight:600}
+.err:empty{display:none}
+.modal .toolbar{position:sticky;bottom:0;background:var(--card);padding:12px 0;border-top:1px solid var(--line)}
+#toasts{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:100;display:grid;gap:8px;width:min(560px,calc(100vw - 24px));pointer-events:none}
+.toast{pointer-events:auto;display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;font-weight:600;font-size:15px;border:2px solid var(--bad);background:var(--badbg);color:var(--bad);box-shadow:0 8px 24px rgba(0,0,0,.3);animation:pop .18s ease-out}
+.toast.ok{border-color:var(--ok);background:var(--okbg);color:var(--ok)}
+.toast.warn{border-color:var(--warn);background:var(--warnbg);color:var(--warn)}
+.toast span{flex:1}.toast button{background:none;border:0;color:inherit;font-size:20px;cursor:pointer;min-width:32px;min-height:32px}
+.unit,.po{box-shadow:var(--shadow)}
+.sr{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+@media(max-width:700px){
+ header{padding:10px 12px}header h1{font-size:16px;min-width:0}header h1 span{display:none}
+ nav button{padding:10px 12px;font-size:15px}
+ main{padding:10px 8px 60px}.card{padding:12px}
+ #scan{font-size:24px;min-height:68px}
+ #msg{font-size:18px;padding-left:66px}#msg .onhand{font-size:30px}
+ .modal>:not(h2){margin-left:14px;margin-right:14px}
+ .scroll table{min-width:560px}
+ .linerow{grid-template-columns:1fr 1fr}
+}
+@media(forced-colors:active){.tag,#msg,.toast{border:2px solid CanvasText}}
 </style>
 
 <header>
-  <h1>Consumables Traceability · PO → Stock → Engine / WO</h1>
-  <span class="pill" id="conn">connecting…</span>
+  <h1>Consumables Traceability<span>PO → Stock → Engine / WO</span></h1>
+  <span class="pill" id="conn" role="status" aria-live="polite">connecting…</span>
 </header>
-<nav id="nav">
+<nav id="nav" aria-label="Main sections">
   <button data-t="issue" class="on" type="button">Issue / Return</button>
   <button data-t="po" type="button">Purchase orders</button>
   <button data-t="stock" type="button">Stock</button>
@@ -98,13 +199,13 @@ td.num{text-align:right;white-space:nowrap}
     </section>
     <section class="card">
       <div class="mode" role="group" aria-label="Mode">
-        <button class="issue on" id="m-issue" type="button">Issue to WO</button>
-        <button class="ret" id="m-ret" type="button">Return to stock</button>
+        <button class="issue on" id="m-issue" type="button" aria-pressed="true">Issue to WO</button>
+        <button class="ret" id="m-ret" type="button" aria-pressed="false">Return to stock</button>
       </div>
-      <label for="scan">Scan item barcode</label>
-      <input type="text" id="scan" autocomplete="off" placeholder="Scan or type ID, press Enter">
-      <div class="hint"><label style="display:inline;text-transform:none;letter-spacing:0;font-weight:400;font-size:13px"><input type="checkbox" id="quick"> Quick mode: scan = quantity 1, no confirmation</label></div>
-      <div id="msg" role="status" aria-live="polite"></div>
+      <label for="scan" id="scanlbl">Scan item barcode</label>
+      <input type="text" id="scan" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" aria-describedby="msg" placeholder="Scan or type ID, press Enter">
+      <div class="hint"><label style="display:inline-flex;align-items:center;text-transform:none;letter-spacing:0;font-weight:500;font-size:15px;color:var(--ink);min-height:44px"><input type="checkbox" id="quick"> Quick mode: scan = quantity 1, no confirmation</label></div>
+      <div id="msg" role="alert" aria-live="assertive" aria-atomic="true"></div>
       <div id="cur"></div>
       <div style="margin-top:12px"><button class="btn" id="undo" type="button" disabled>Undo last transaction</button></div>
     </section>
@@ -115,8 +216,8 @@ td.num{text-align:right;white-space:nowrap}
   <div class="pane" id="p-po">
     <section class="card toolbar">
       <button class="btn pri" id="newpo" type="button">+ New purchase order</button>
-      <input type="text" id="pofilter" class="grow" placeholder="Filter by PO, supplier or part number">
-      <label style="display:inline;margin:0;text-transform:none;letter-spacing:0;font-weight:400"><input type="checkbox" id="pohideclosed" checked> Hide closed</label>
+      <input type="text" id="pofilter" class="grow" aria-label="Filter purchase orders" placeholder="Filter by PO, supplier or part number">
+      <label style="display:inline-flex;align-items:center;margin:0;text-transform:none;letter-spacing:0;font-weight:500;font-size:15px;color:var(--ink);min-height:44px"><input type="checkbox" id="pohideclosed" checked> Hide closed</label>
     </section>
     <div id="polist"></div>
   </div>
@@ -124,8 +225,8 @@ td.num{text-align:right;white-space:nowrap}
   <!-- STOCK -->
   <div class="pane" id="p-stock">
     <section class="card toolbar">
-      <input type="text" id="stfilter" class="grow" placeholder="Filter by barcode, part, description, lot, location or PO">
-      <label style="display:inline;margin:0;text-transform:none;letter-spacing:0;font-weight:400"><input type="checkbox" id="stdepl"> Show depleted</label>
+      <input type="text" id="stfilter" class="grow" aria-label="Filter stock" placeholder="Filter by barcode, part, description, lot, location or PO">
+      <label style="display:inline-flex;align-items:center;margin:0;text-transform:none;letter-spacing:0;font-weight:500;font-size:15px;color:var(--ink);min-height:44px"><input type="checkbox" id="stdepl"> Show depleted</label>
       <button class="btn pri" id="stpdf" type="button" style="display:none">Export PDF</button>
     </section>
     <section class="card"><div id="stsum" class="hint" style="margin:0 0 8px"></div><div class="scroll" id="stlist"></div></section>
@@ -142,12 +243,13 @@ td.num{text-align:right;white-space:nowrap}
 
   <!-- LOG -->
   <div class="pane" id="p-log">
-    <section class="card toolbar"><input type="text" id="lgfilter" class="grow" placeholder="Filter log"></section>
+    <section class="card toolbar"><input type="text" id="lgfilter" class="grow" aria-label="Filter log" placeholder="Filter log"></section>
     <section class="card"><div class="scroll" id="lglist"></div></section>
   </div>
 </main>
 
-<div class="ovl" id="ovl"><div class="modal" id="modal"></div></div>
+<div class="ovl" id="ovl"><div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Dialog"></div></div>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -197,8 +299,9 @@ function poStatus(p){if(p.closed)return{k:'mute',t:'Closed'};const ls=p.lines||[
 /* ---------- feedback ---------- */
 let actx=null;
 function beep(ok){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=ok?880:220;g.gain.value=.08;o.connect(g);g.connect(actx.destination);o.start();o.stop(actx.currentTime+(ok?.1:.3))}catch(e){}}
-function say(kind,title,sub,btn){const m=$('msg');m.className=kind;clear(m).append(h('div',{},title));
+function say(kind,title,sub,btn){const m=$('msg');m.className=kind;const big=/^Issued /.test(title)?'ISSUED':/^Returned /.test(title)?'RETURNED':/^Undid /.test(title)?'UNDONE':kind==='bad'?'ERROR':kind==='warn'?'CHECK':'';clear(m);if(big)m.append(h('span',{class:'big'},big));m.append(h('div',{},title));
   if(sub)m.append(h('small',{},sub));if(btn)m.append(h('button',{class:'btn sm',type:'button',style:'margin-top:8px',onclick:btn.fn},btn.label));beep(kind==='ok')}
+function toast(m,kind){const box=$('toasts');if(!box)return;const t=h('div',{class:'toast '+(kind||'bad'),role:'alert'},h('span',{},m),h('button',{type:'button','aria-label':'Dismiss',onclick:()=>t.remove()},'\u2715'));box.append(t);while(box.children.length>3)box.firstChild.remove();setTimeout(()=>t.remove(),kind==='ok'?4000:9000)}
 function sayClear(){$('msg').className='';clear($('msg'))}
 
 /* ---------- barcode ---------- */
@@ -269,7 +372,7 @@ async function doIssue(u,q,engine,wo){
   try{need();fresh.qty=left;await setUnitQty(fresh,left);await putTx(t)}catch(e){fresh.qty=left+q;say('bad','Could not save',e&&e.message);return}
   cur=null;clear($('cur'));
   const ex=expInfo(fresh);
-  say(ex.k==='warn'?'warn':'ok',`Issued ${qtyTxt(q,fresh.uom)} of ${fresh.barcode} to ${wo} · Eng ${engine}`,`${unitLine(fresh)} · ${qtyTxt(left,fresh.uom)} left`+(ex.k==='warn'?' · expires soon: '+ex.t:''));
+  say(ex.k==='warn'?'warn':'ok',`Issued ${qtyTxt(q,fresh.uom)} of ${fresh.barcode} to ${wo} · Eng ${engine}`,`${unitLine(fresh)}`+(ex.k==='warn'?' · expires soon: '+ex.t:''));if(!$('msg').querySelector('.onhand'))$('msg').append(h('span',{class:'onhand'},h('i',{},'On hand'),qtyTxt(left,fresh.uom)));
   updateUndo();$('scan').focus();
 }
 async function doReturn(u,q,engine,wo){
@@ -281,7 +384,7 @@ async function doReturn(u,q,engine,wo){
   const t={id:newId(),ts:nowIso(),type:'return',barcode:fresh.barcode,qty:q,uom:fresh.uom,engine,wo,op:job().op,partNo:fresh.partNo,lot:fresh.lot||'',po:fresh.po||''};
   try{need();await setUnitQty(fresh,nq);await putTx(t)}catch(e){say('bad','Could not save',e&&e.message);return}
   cur=null;clear($('cur'));
-  say('ok',`Returned ${qtyTxt(q,fresh.uom)} of ${fresh.barcode} to stock`,`From ${wo} · Eng ${engine} · now ${qtyTxt(nq,fresh.uom)} on hand`);
+  say('ok',`Returned ${qtyTxt(q,fresh.uom)} of ${fresh.barcode} to stock`,`From ${wo} · Eng ${engine}`);$('msg').append(h('span',{class:'onhand'},h('i',{},'On hand'),qtyTxt(nq,fresh.uom)));
   updateUndo();$('scan').focus();
 }
 const lastMove=()=>txs.find(t=>t.type==='issue'||t.type==='return');
@@ -327,9 +430,9 @@ function renderPOs(){
   });
 }
 async function setPO(id,patch){try{need();await db.doc('pos/'+id).update(patch)}catch(e){alert_(e.message)}}
-function alert_(m){const e=$('modalerr');if(e)e.textContent=m;else say('bad',m)}
+function alert_(m){const e=$('modalerr');if(e)e.textContent=m;else toast(m)}
 
-function openModal(){$('ovl').classList.add('on')}
+function openModal(){$('ovl').classList.add('on');const m=$('modal'),t=m.querySelector('h2');if(t)m.setAttribute('aria-label',t.textContent);const f=m.querySelector('input:not([type=hidden]),select');if(f)f.focus()}
 function closeModal(){$('ovl').classList.remove('on');clear($('modal'))}
 $('ovl').addEventListener('mousedown',e=>{if(e.target===$('ovl')&&!$('modal').querySelector('[data-busy]'))closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('ovl').classList.contains('on'))closeModal()});
@@ -338,7 +441,7 @@ function newPOModal(){
   const ym=today().slice(2,4)+today().slice(5,7);
   const sugg='PO-'+ym+'-'+String(pos.size+1).padStart(3,'0');
   const f={number:h('input',{type:'text',value:sugg}),supplier:h('input',{type:'text',placeholder:'Supplier name'}),date:h('input',{type:'date',value:today()}),notes:h('input',{type:'text',placeholder:'Optional'})};
-  const lines=h('div');const err=h('div',{class:'err',id:'modalerr'});
+  const lines=h('div');const err=h('div',{class:'err',id:'modalerr',role:'alert'});
   const dl=h('datalist',{id:'uoms'},['EA','PK','BX','KT','CAN','TUBE','BTL','ROLL','SET','PAIR','ML','L','G','KG','M','FT','OZ','LB'].map(x=>h('option',{value:x})));
   const addLine=()=>{const r=h('div',{class:'linerow'},h('input',{type:'text',placeholder:'Part number','data-f':'partNo'}),h('input',{type:'text',placeholder:'Description','data-f':'desc'}),
     h('input',{type:'number',step:'any',min:'0',placeholder:'Qty','data-f':'qty'}),h('input',{type:'text',list:'uoms',placeholder:'UOM','data-f':'uom',value:'EA'}),
@@ -376,7 +479,7 @@ function receiveModal(poId,li){
   f.mfg.addEventListener('input',recalc);f.life.addEventListener('input',recalc);
   f.noexp.addEventListener('change',()=>{[f.mfg,f.life,f.exp].forEach(x=>x.disabled=f.noexp.checked);if(f.noexp.checked)f.exp.value=''});
   f.store.addEventListener('change',()=>{f.storeOther.style.display=f.store.value==='Other…'?'':'none'});
-  const err=h('div',{class:'err',id:'modalerr'});const total=h('div',{class:'hint'});
+  const err=h('div',{class:'err',id:'modalerr',role:'alert'});const total=h('div',{class:'hint'});
   const upd=()=>{const q=num(f.qty.value),c=parseInt(f.count.value,10);if(q>0&&c>0){const t=Math.round(q*c*10000)/10000;total.textContent=`Receiving ${t} ${l.uom} in ${c} container${c>1?'s':''} (${c} barcode label${c>1?'s':''}). Outstanding on PO: ${outst} ${l.uom}.`+(t>outst?' ⚠ More than outstanding.':'')}else total.textContent=''};
   f.qty.addEventListener('input',upd);f.count.addEventListener('input',upd);upd();
   const btn=h('button',{class:'btn pri',type:'button'},'Receive into stock');
@@ -405,11 +508,11 @@ function receiveModal(poId,li){
     }catch(e){err.textContent=e.message||'Save failed';btn.disabled=false;btn.textContent='Receive into stock';$('modal').removeAttribute('data-busy')}};
   clear($('modal')).append(h('h2',{},`Receive · ${p.number} · line ${li+1}`),
     h('div',{class:'kv'},kv('Supplier',p.supplier),kv('Part',l.partNo),kv('Description',l.desc),kv('Ordered',qtyTxt(l.qty,l.uom)),kv('Outstanding',qtyTxt(outst,l.uom))),
-    h('div',{class:'grid'},h('div',{},h('label',{},'Qty per container ('+l.uom+')'),f.qty),h('div',{},h('label',{},'Number of containers'),f.count),h('div',{},h('label',{},'Lot / batch no.'),f.lot)),total,
-    h('div',{class:'grid',style:'margin-top:12px'},h('div',{},h('label',{},'Manufacture date'),f.mfg),h('div',{},h('label',{},'Shelf life (months)'),f.life),h('div',{},h('label',{},'Expiry date'),f.exp),
-      h('div',{style:'align-self:end'},h('label',{style:'text-transform:none;letter-spacing:0;font-weight:400;font-size:14px;color:var(--ink)'},f.noexp,' No expiry (non-perishable)'))),
-    h('div',{class:'grid',style:'margin-top:12px'},h('div',{},h('label',{},'Storage conditions'),f.store,f.storeOther),h('div',{},h('label',{},'Location'),f.loc),h('div',{},h('label',{},'Notes'),f.notes)),
-    h('div',{style:'margin-top:12px'},h('label',{},'Certificate of conformance (PDF or image)'),f.coc,h('div',{class:'hint'},assets?'One certificate is attached to every container in this receipt. You can also add it later from Traceability.':'Certificate upload is not available for your account.')),
+    h('div',{class:'msec'},h('h3',{},'1 · Quantity and lot'),h('div',{class:'grid'},h('div',{},h('label',{},'Qty per container ('+l.uom+')'),f.qty),h('div',{},h('label',{},'Number of containers'),f.count),h('div',{},h('label',{},'Lot / batch no. *'),f.lot)),total),
+    h('div',{class:'msec'},h('h3',{},'2 · Shelf life'),h('div',{class:'grid'},h('div',{},h('label',{},'Manufacture date'),f.mfg),h('div',{},h('label',{},'Shelf life (months)'),f.life),h('div',{},h('label',{},'Expiry date'),f.exp),
+      h('div',{style:'align-self:end'},h('label',{style:'text-transform:none;letter-spacing:0;font-weight:500;font-size:15px;color:var(--ink);display:flex;align-items:center;min-height:46px'},f.noexp,' No expiry (non-perishable)')))),
+    h('div',{class:'msec'},h('h3',{},'3 · Storage'),h('div',{class:'grid'},h('div',{},h('label',{},'Storage conditions'),f.store,f.storeOther),h('div',{},h('label',{},'Location'),f.loc),h('div',{},h('label',{},'Notes'),f.notes))),
+    h('div',{class:'msec'},h('h3',{},'4 · Certificate of conformance'),h('label',{},'PDF or image'),f.coc,h('div',{class:'hint'},assets?'One certificate is attached to every container in this receipt. You can also add it later from Traceability.':'Certificate upload is not available for your account.')),
     err,h('div',{class:'toolbar',style:'margin-top:14px;justify-content:flex-end'},h('button',{class:'btn',type:'button',onclick:closeModal},'Cancel'),btn));
   openModal();
 }
@@ -433,8 +536,8 @@ const pdfSafe=s=>String(s==null?'':s).replace(/[\u2212\u2013\u2014]/g,'-').repla
 async function exportStockPdf(){
   const rows=stockRows();
   if(!rows.length){say('bad','Nothing to export');setTab('issue');return}
-  if(!window.jspdf||!window.jspdf.jsPDF){alert('PDF library did not load. Check your connection and reload.');return}
-  const dl=await claude.use('downloads');if(!dl){alert('Downloads are not available in this view.');return}
+  if(!window.jspdf||!window.jspdf.jsPDF){toast('PDF library did not load. Check your connection and reload.');return}
+  const dl=await claude.use('downloads');if(!dl){toast('Downloads are not available in this view.');return}
   const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
   const now=new Date();const stamp=now.toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
   const flt=$('stfilter').value.trim();
@@ -451,7 +554,7 @@ async function exportStockPdf(){
       if(d.column.index===9&&!u.cocId)d.cell.styles.textColor=[179,38,30]}},
     didDrawPage:()=>{const n=doc.internal.getNumberOfPages();doc.setFontSize(8);doc.setTextColor(120);doc.text('Page '+doc.internal.getCurrentPageInfo().pageNumber,doc.internal.pageSize.getWidth()-14,doc.internal.pageSize.getHeight()-7,{align:'right'})}});
   const name='Stock-'+today()+'.pdf';
-  try{await dl.save({filename:name,data:doc.output('blob')});say('ok','Stock PDF ready',name)}catch(e){if(!e||e.code!=='declined'){alert('Could not save the PDF: '+((e&&e.message)||''))}}
+  try{await dl.save({filename:name,data:doc.output('blob')});say('ok','Stock PDF ready',name)}catch(e){if(!e||e.code!=='declined'){toast('Could not save the PDF: '+((e&&e.message)||''))}}
 }
 function renderStock(){
   let exp=0,soon=0,noc=0,n=0;
@@ -510,10 +613,10 @@ function renderLog(){const q=$('lgfilter').value.trim().toLowerCase();const box=
   if(!rows.length){box.append(h('div',{class:'empty'},'No transactions.'));return}box.append(txTable(rows,true))}
 
 /* ---------- wiring ---------- */
-function setTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+function setTab(t){tab=t;document.querySelectorAll('nav button').forEach(b=>{b.classList.toggle('on',b.dataset.t===t);b.setAttribute('aria-current',b.dataset.t===t?'page':'false')});
   document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));if(t==='issue')$('scan').focus()}
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)});
-function setMode(m){mode=m;$('m-issue').classList.toggle('on',m==='issue');$('m-ret').classList.toggle('on',m==='ret');cur=null;clear($('cur'));sayClear();$('scan').focus()}
+function setMode(m){mode=m;$('m-issue').classList.toggle('on',m==='issue');$('m-ret').classList.toggle('on',m==='ret');$('m-issue').setAttribute('aria-pressed',m==='issue');$('m-ret').setAttribute('aria-pressed',m==='ret');document.body.classList.toggle('m-ret',m==='ret');cur=null;clear($('cur'));sayClear();$('scan').focus()}
 $('m-issue').onclick=()=>setMode('issue');$('m-ret').onclick=()=>setMode('ret');
 $('scan').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const v=e.target.value;e.target.value='';onScan(v).catch(er=>say('bad','Error',er&&er.message))}});
 $('undo').onclick=undoLast;
@@ -528,16 +631,16 @@ document.addEventListener('click',e=>{if(tab==='issue'&&!$('ovl').classList.cont
 
 function renderAll(){renderRecent();updateUndo();renderPOs();renderStock();if(tab==='trace')renderTrace();renderLog()}
 function start(){
-  $('conn').textContent='shared database';
+  $('conn').textContent='shared database';$('conn').className='pill ok';
   db.collection('pos').onSnapshot(s=>{pos=new Map(s.docs.map(d=>[d.id,d.data()]));renderPOs()});
   db.collection('units').onSnapshot(s=>{units=new Map(s.docs.map(d=>[norm(d.data().barcode),d.data()]));renderStock();if(tab==='trace')renderTrace()});
   db.collection('tx').orderBy('ts','desc').limit(3000).onSnapshot(s=>{txs=s.docs.map(d=>d.data());renderRecent();updateUndo();renderLog();if(tab==='trace')renderTrace()});
 }
 setMode('issue');renderAll();renderTrace();
-let t10=setTimeout(()=>{$('conn').textContent='database unavailable'},10000);
+let t10=setTimeout(()=>{($('conn').textContent='database unavailable',$('conn').className='pill bad')},10000);
 (async()=>{try{db=await claude.use('db');assets=await claude.use('assets')}catch(e){}
   try{if(await claude.use('downloads'))$('stpdf').style.display=''}catch(e){}
-  if(db){clearTimeout(t10);start()}else{$('conn').textContent='database unavailable'}})();
+  if(db){clearTimeout(t10);start()}else{($('conn').textContent='database unavailable',$('conn').className='pill bad')}})();
 })();
 </script>
 </body>
