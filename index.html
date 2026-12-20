@@ -117,6 +117,7 @@ td.num{text-align:right;white-space:nowrap}
       <button class="btn pri" id="newpo" type="button">+ New purchase order</button>
       <input type="text" id="pofilter" class="grow" placeholder="Filter by PO, supplier or part number">
       <label style="display:inline;margin:0;text-transform:none;letter-spacing:0;font-weight:400"><input type="checkbox" id="pohideclosed" checked> Hide closed</label>
+      <label style="display:inline;margin:0;text-transform:none;letter-spacing:0;font-weight:400"><input type="checkbox" id="reqcoc"> Require CoC at receipt</label>
     </section>
     <div id="polist"></div>
   </div>
@@ -180,6 +181,7 @@ function addMonths(iso,m){if(!iso||!(m>0))return '';const d=new Date(iso+'T00:00
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function expInfo(u){const d=daysLeft(u.expiry);if(d==null)return{k:'mute',t:'No expiry',d:null};
   if(d<0)return{k:'bad',t:'EXPIRED '+u.expiry,d};if(d<=30)return{k:'warn',t:u.expiry+' ('+d+'d)',d};return{k:'ok',t:u.expiry,d}}
+const isQ=u=>!!(u&&u.quarantined);
 const tag=(k,t)=>h('span',{class:'tag '+k},t);
 const matchQ=(q,...f)=>!q||f.some(x=>String(x||'').toLowerCase().includes(q));
 const qtyTxt=(q,u)=>q+' '+(u||'');
@@ -226,6 +228,7 @@ async function onScan(raw){
     if(!engine||!wo){say('bad','Enter Engine and Work order first','Both are required to issue an item.');return}
     const ex=expInfo(u);
     if(ex.d!=null&&ex.d<0){say('bad',id+' is EXPIRED ('+u.expiry+')',unitLine(u)+'. Cannot be issued. Quarantine it.');return}
+    if(isQ(u)){say('bad',id+' is in QUARANTINE',unitLine(u)+'. Reason: '+(u.qReason||'-')+'. Cannot be issued until released.');return}
     if(!(u.qty>0)){say('bad',id+' has no stock left',unitLine(u));return}
     if(quick){await doIssue(u,1,engine,wo);return}
     showPanel(u,'issue',[{engine,wo,qty:u.qty}],Math.min(1,u.qty));
@@ -263,6 +266,7 @@ const kv=(k,v)=>h('div',{},h('b',{},k),v==null||v===''?'-':v);
 async function doIssue(u,q,engine,wo){
   q=Math.round(q*10000)/10000;
   const fresh=units.get(norm(u.barcode))||u;
+  if(isQ(fresh)){say('bad',fresh.barcode+' is in QUARANTINE','Cannot be issued until released.');return}
   if(q>fresh.qty){say('bad','Only '+qtyTxt(fresh.qty,fresh.uom)+' on hand');return}
   const left=Math.round((fresh.qty-q)*10000)/10000;
   const t={id:newId(),ts:nowIso(),type:'issue',barcode:fresh.barcode,qty:q,uom:fresh.uom,engine,wo,op:job().op,partNo:fresh.partNo,lot:fresh.lot||'',po:fresh.po||''};
@@ -300,11 +304,11 @@ function renderRecent(){
   box.append(txTable(rows,false));
 }
 function txTable(rows,full){
-  const t=h('table',{},h('tr',{},['When','Type','Barcode',full?'Part':null,full?'Lot':null,'Qty','Engine','WO','Operator',full?'PO':null].filter(Boolean).map(x=>h('th',{},x))));
+  const t=h('table',{},h('tr',{},['When','Type','Barcode',full?'Part':null,full?'Lot':null,'Qty','Engine','WO','Operator',full?'PO':null,full?'Reason':null].filter(Boolean).map(x=>h('th',{},x))));
   rows.forEach(r=>t.append(h('tr',{},
-    h('td',{},fmtT(r.ts)),h('td',{},tag(r.type==='issue'?'warn':r.type==='return'?'ok':'mute',r.type.toUpperCase())),
+    h('td',{},fmtT(r.ts)),h('td',{},tag({issue:'warn','return':'ok',scrap:'bad',adjust:'warn',quarantine:'bad',release:'ok'}[r.type]||'mute',r.type.toUpperCase())),
     h('td',{class:'code'},r.barcode),full?h('td',{},r.partNo):null,full?h('td',{},r.lot):null,
-    h('td',{class:'num'},qtyTxt(r.qty,r.uom)),h('td',{},r.engine||''),h('td',{},r.wo||''),h('td',{},r.op||''),full?h('td',{},r.po||''):null)));
+    h('td',{class:'num'},r.type==='quarantine'||r.type==='release'?'-':(r.type==='adjust'&&r.qty>0?'+':'')+qtyTxt(r.qty,r.uom)),h('td',{},r.engine||''),h('td',{},r.wo||''),h('td',{},r.op||''),full?h('td',{},r.po||''):null,full?h('td',{},r.reason||''):null)));
   return h('div',{class:'scroll'},t);
 }
 
@@ -385,6 +389,7 @@ function receiveModal(poId,li){
     if(!(q>0)||!(c>=1)||c>200){err.textContent='Enter quantity per container > 0 and number of containers (1–200).';return}
     if(!f.lot.value.trim()){err.textContent='Lot / batch number is required for traceability.';return}
     if(!f.noexp.checked&&!f.exp.value){err.textContent='Enter an expiry date (or shelf life + manufacture date), or tick "No expiry".';return}
+    if(LS.get('ct_reqcoc',false)&&!(f.coc.files&&f.coc.files[0])){err.textContent='A certificate of conformance is required at receipt (setting "Require CoC at receipt" is on).';return}
     const storage=f.store.value==='Other…'?f.storeOther.value.trim():f.store.value;
     if(!storage){err.textContent='Describe the storage conditions.';return}
     btn.disabled=true;btn.textContent='Saving…';$('modal').setAttribute('data-busy','1');
@@ -409,7 +414,7 @@ function receiveModal(poId,li){
     h('div',{class:'grid',style:'margin-top:12px'},h('div',{},h('label',{},'Manufacture date'),f.mfg),h('div',{},h('label',{},'Shelf life (months)'),f.life),h('div',{},h('label',{},'Expiry date'),f.exp),
       h('div',{style:'align-self:end'},h('label',{style:'text-transform:none;letter-spacing:0;font-weight:400;font-size:14px;color:var(--ink)'},f.noexp,' No expiry (non-perishable)'))),
     h('div',{class:'grid',style:'margin-top:12px'},h('div',{},h('label',{},'Storage conditions'),f.store,f.storeOther),h('div',{},h('label',{},'Location'),f.loc),h('div',{},h('label',{},'Notes'),f.notes)),
-    h('div',{style:'margin-top:12px'},h('label',{},'Certificate of conformance (PDF or image)'),f.coc,h('div',{class:'hint'},assets?'One certificate is attached to every container in this receipt. You can also add it later from Traceability.':'Certificate upload is not available for your account.')),
+    h('div',{style:'margin-top:12px'},h('label',{},'Certificate of conformance (PDF or image)'+(LS.get('ct_reqcoc',false)?' - required':'')),f.coc,h('div',{class:'hint'},assets?'One certificate is attached to every container in this receipt. You can also add it later from Traceability.':'Certificate upload is not available for your account.')),
     err,h('div',{class:'toolbar',style:'margin-top:14px;justify-content:flex-end'},h('button',{class:'btn',type:'button',onclick:closeModal},'Cancel'),btn));
   openModal();
 }
@@ -443,7 +448,7 @@ async function exportStockPdf(){
   doc.setFontSize(9);doc.setTextColor(90);
   doc.text(pdfSafe(`Generated ${stamp}`+(job().op?` by ${job().op}`:'')+` | ${rows.length} container(s)`+(flt?` | filter: "${flt}"`:'')+($('stdepl').checked?' | incl. depleted':'')),14,20);
   doc.text(`Expired: ${nExp} | Expiring within 30 days: ${nSoon}`,14,25);
-  const body=rows.map(u=>{const e=expInfo(u);return [u.barcode,u.partNo,u.desc,u.lot,qtyTxt(u.qty,u.uom),u.expiry?u.expiry+(e.d<0?' (EXPIRED)':e.d<=30?' ('+e.d+'d)':''):'No expiry',u.storage,u.location,u.po,u.cocId?'Yes':'NO'].map(pdfSafe)});
+  const body=rows.map(u=>{const e=expInfo(u);return [u.barcode+(isQ(u)?' [QUARANTINE]':''),u.partNo,u.desc,u.lot,qtyTxt(u.qty,u.uom),u.expiry?u.expiry+(e.d<0?' (EXPIRED)':e.d<=30?' ('+e.d+'d)':''):'No expiry',u.storage,u.location,u.po,u.cocId?'Yes':'NO'].map(pdfSafe)});
   doc.autoTable({startY:29,head:[['Barcode','Part','Description','Lot','On hand','Expiry','Storage','Location','PO','CoC']],body,
     styles:{fontSize:8,cellPadding:1.6},headStyles:{fillColor:[29,95,209]},margin:{left:14,right:14,bottom:14},
     didParseCell:d=>{if(d.section==='body'){const u=rows[d.row.index];const e=expInfo(u);if(u.qty>0&&e.k==='bad'&&d.column.index===5){d.cell.styles.textColor=[179,38,30];d.cell.styles.fontStyle='bold'}
@@ -454,15 +459,15 @@ async function exportStockPdf(){
   try{await dl.save({filename:name,data:doc.output('blob')});say('ok','Stock PDF ready',name)}catch(e){if(!e||e.code!=='declined'){alert('Could not save the PDF: '+((e&&e.message)||''))}}
 }
 function renderStock(){
-  let exp=0,soon=0,noc=0,n=0;
+  let exp=0,soon=0,noc=0,n=0,nq=0;
   const rows=stockRows();
-  for(const u of units.values()){if(!(u.qty>0))continue;n++;const e=expInfo(u);if(e.k==='bad')exp++;else if(e.k==='warn')soon++;if(!u.cocId)noc++}
-  clear($('stsum')).append(`${n} containers in stock`,exp?h('span',{},' · ',tag('bad',exp+' expired')):'',soon?h('span',{},' · ',tag('warn',soon+' expiring ≤30d')):'',noc?h('span',{},' · ',tag('mute',noc+' without CoC')):'');
+  for(const u of units.values()){if(!(u.qty>0))continue;n++;if(isQ(u))nq++;const e=expInfo(u);if(e.k==='bad')exp++;else if(e.k==='warn')soon++;if(!u.cocId)noc++}
+  clear($('stsum')).append(`${n} containers in stock`,exp?h('span',{},' · ',tag('bad',exp+' expired')):'',soon?h('span',{},' · ',tag('warn',soon+' expiring ≤30d')):'',nq?h('span',{},' · ',tag('bad',nq+' quarantined')):'',noc?h('span',{},' · ',tag('mute',noc+' without CoC')):'');
   const box=clear($('stlist'));
   if(!rows.length){box.append(h('div',{class:'empty'},units.size?'No matching stock.':'No stock yet. Receive a purchase order to create stock.'));return}
   const t=h('table',{},h('tr',{},['Barcode','Part','Description','Lot','On hand','Expiry','Storage','Location','PO','CoC'].map(x=>h('th',{},x))));
   rows.forEach(u=>{const e=expInfo(u);t.append(h('tr',{style:'cursor:pointer',onclick:()=>goTrace(u.barcode)},
-    h('td',{class:'code'},u.barcode),h('td',{class:'code'},u.partNo),h('td',{},u.desc),h('td',{},u.lot),h('td',{class:'num'},qtyTxt(u.qty,u.uom)),h('td',{},tag(e.k,e.t)),h('td',{},u.storage),h('td',{},u.location||''),h('td',{},u.po),h('td',{},u.cocId?tag('ok','✓'):tag('mute','none'))))});
+    h('td',{class:'code'},u.barcode,isQ(u)?h('span',{},' ',tag('bad','QUARANTINE')):null),h('td',{class:'code'},u.partNo),h('td',{},u.desc),h('td',{},u.lot),h('td',{class:'num'},qtyTxt(u.qty,u.uom)),h('td',{},tag(e.k,e.t)),h('td',{},u.storage),h('td',{},u.location||''),h('td',{},u.po),h('td',{},u.cocId?tag('ok','✓'):tag('mute','none'))))});
   box.append(t);
 }
 function goTrace(q){$('trq').value=q;setTab('trace');renderTrace()}
@@ -476,12 +481,9 @@ function renderTrace(){
   const txm=txs.filter(t=>t.type!=='receive'&&matchQ(q,t.engine,t.wo,t.op));
   for(const t of txm){const u=units.get(norm(t.barcode));if(u)set.set(u.barcode,u)}
   if(!set.size){box.append(h('div',{class:'card empty'},'Nothing found.'));return}
-  if(txm.length&&!([...units.values()].some(u=>matchQ(q,u.barcode,u.lot,u.partNo)))){
-    const tot=new Map();txm.forEach(t=>{const k=t.partNo+'|'+t.lot+'|'+t.barcode;const r=tot.get(k)||{...t,qty:0};r.qty+=t.type==='issue'?t.qty:-t.qty;tot.set(k,r)});
-    const t=h('table',{},h('tr',{},['Barcode','Part','Lot','Net consumed','PO'].map(x=>h('th',{},x))));
-    [...tot.values()].forEach(r=>t.append(h('tr',{},h('td',{class:'code'},r.barcode),h('td',{},r.partNo),h('td',{},r.lot),h('td',{class:'num'},qtyTxt(Math.round(r.qty*10000)/10000,r.uom)),h('td',{},r.po))));
-    box.append(h('section',{class:'card'},h('label',{},`Material consumed matching "${$('trq').value.trim()}" (issues minus returns)`),h('div',{class:'scroll'},t)));
-  }
+  const rep_=consumedRows(q);
+  if(rep_.length)box.append(consumedCard(rep_,$('trq').value.trim()));
+  lotCards(q).forEach(c=>box.append(c));
   [...set.values()].slice(0,25).forEach(u=>box.append(unitCard(u)));
   if(set.size>25)box.append(h('div',{class:'hint'},`Showing 25 of ${set.size}. Refine the search.`));
 }
@@ -492,11 +494,12 @@ function unitCard(u){
   fi.addEventListener('change',async()=>{const file=fi.files[0];if(!file)return;
     try{if(!assets)throw new Error('Certificate upload is not available for your account.');need();const r=await assets.upload(file);await db.doc('units/'+norm(u.barcode)).update({cocId:r.id,cocName:file.name})}catch(er){say('bad',er.message||'Upload failed');setTab('issue')}});
   return h('section',{class:'card unit'},
-    h('div',{class:'toolbar'},h('h3',{class:'code grow'},u.barcode),tag(e.k,e.t),u.qty>0?tag('ok','In stock'):tag('mute','Depleted')),
+    h('div',{class:'toolbar'},h('h3',{class:'code grow'},u.barcode),tag(e.k,e.t),isQ(u)?tag('bad','QUARANTINE'):null,u.qty>0?tag('ok','In stock'):tag('mute','Depleted')),
     h('div',{style:'margin:8px 0'},barcodeEl(u.barcode)),
     h('div',{class:'kv'},kv('Part',u.partNo),kv('Description',u.desc),kv('Lot',u.lot),kv('On hand',qtyTxt(u.qty,u.uom)+' of '+u.qtyRecv),
       kv('PO',`${u.po} (line ${u.poLine})`),kv('Supplier',u.supplier),kv('Received',fmtT(u.receivedAt)+(u.receivedBy?' by '+u.receivedBy:'')),kv('Manufactured',u.mfg||'-'),
-      kv('Shelf life',u.shelfLife?u.shelfLife+' months':'-'),kv('Storage',u.storage),kv('Location',u.location||'-'),kv('Notes',u.notes||'-')),
+      kv('Shelf life',u.shelfLife?u.shelfLife+' months':'-'),kv('Storage',u.storage),kv('Location',u.location||'-'),kv('Notes',u.notes||'-'),isQ(u)?kv('Quarantine',`${u.qReason||'-'} (${u.qBy||'-'}, ${fmtT(u.qAt)})`):null),
+    unitActions(u),
     h('div',{class:'toolbar'},
       u.cocId?h('a',{href:'/_blob/'+u.cocId,target:'_blank',rel:'noopener',class:'btn sm'},'Open CoC: '+(u.cocName||'file')):tag('bad','No CoC on file'),
       assets?h('button',{class:'btn sm',type:'button',onclick:()=>fi.click()},u.cocId?'Replace CoC':'Attach CoC'):null,fi),
@@ -504,9 +507,109 @@ function unitCard(u){
     h('div',{class:'hist'},h('label',{},'History'),txTable(hist,false)));
 }
 
+/* ---------- quarantine / scrap / adjust ---------- */
+async function recordUnitEvent(u,type,qtyDelta,reason,extra){
+  const op=job().op;
+  if(!op)throw new Error('Enter the Operator on the Issue tab first. Every transaction records who did it.');
+  if(!reason)throw new Error('A reason is required.');
+  need();
+  const t={id:newId(),ts:nowIso(),type,barcode:u.barcode,qty:qtyDelta,uom:u.uom,engine:'',wo:'',op,partNo:u.partNo,lot:u.lot||'',po:u.po||'',reason,...(extra&&extra.tx||{})};
+  const patch=(extra&&extra.patch)||{};
+  if(Object.keys(patch).length)await db.doc('units/'+norm(u.barcode)).update(patch);
+  await putTx(t);
+}
+function unitActions(u){
+  const box=h('div',{class:'hist'});const form=h('div');
+  const err=h('div',{class:'err'});
+  const reason=h('input',{type:'text',placeholder:'Reason (required)',style:'min-width:220px'});
+  const qty=h('input',{type:'number',step:'any',min:'0',style:'max-width:120px'});
+  const open=kind=>{
+    err.textContent='';clear(form);reason.value='';
+    const fresh=()=>units.get(norm(u.barcode))||u;
+    const run=async fn=>{err.textContent='';try{await fn();clear(form)}catch(e){err.textContent=(e&&e.message)||'Failed'}};
+    let lab,go,showQty=false,btnLabel;
+    if(kind==='quarantine'){btnLabel='Confirm quarantine';go=()=>run(async()=>{const r=reason.value.trim();
+      await recordUnitEvent(fresh(),'quarantine',0,r,{patch:{quarantined:true,qReason:r,qBy:job().op,qAt:nowIso()}})})}
+    else if(kind==='release'){btnLabel='Confirm release';go=()=>run(async()=>{const r=reason.value.trim();
+      await recordUnitEvent(fresh(),'release',0,r,{patch:{quarantined:false,qReason:'',qBy:'',qAt:''}})})}
+    else if(kind==='scrap'){showQty=true;lab='Quantity to scrap ('+u.uom+')';qty.value=String(fresh().qty);btnLabel='Confirm scrap';go=()=>run(async()=>{const f=fresh(),q=num(qty.value);
+      if(!(q>0))throw new Error('Enter a quantity greater than 0.');if(q>f.qty)throw new Error('Only '+qtyTxt(f.qty,f.uom)+' on hand.');
+      const left=Math.round((f.qty-q)*10000)/10000;
+      await recordUnitEvent(f,'scrap',q,reason.value.trim(),{patch:{qty:left},tx:{before:f.qty,after:left}})})}
+    else{showQty=true;lab='Counted quantity ('+u.uom+')';qty.value=String(fresh().qty);btnLabel='Confirm adjustment';go=()=>run(async()=>{const f=fresh(),c=num(qty.value);
+      if(!(c>=0))throw new Error('Enter the counted quantity (0 or more).');const d=Math.round((c-f.qty)*10000)/10000;
+      if(d===0)throw new Error('Counted quantity equals the system quantity. Nothing to adjust.');
+      await recordUnitEvent(f,'adjust',d,reason.value.trim(),{patch:{qty:c},tx:{before:f.qty,after:c}})})}
+    form.append(h('div',{class:'toolbar',style:'margin-top:8px'},showQty?h('div',{},h('label',{},lab),qty):null,h('div',{class:'grow'},h('label',{},'Reason'),reason),
+      h('button',{class:'btn sm pri',type:'button',onclick:go},btnLabel),h('button',{class:'btn sm',type:'button',onclick:()=>clear(form)},'Cancel')));
+    reason.focus();
+  };
+  const exp=expInfo(u);
+  box.append(h('label',{},'Disposition'),h('div',{class:'toolbar'},
+    isQ(u)?h('button',{class:'btn sm',type:'button',onclick:()=>open('release')},'Release from quarantine')
+      :h('button',{class:'btn sm',type:'button',onclick:()=>open('quarantine')},exp.k==='bad'?'Move expired unit to quarantine':'Quarantine'),
+    h('button',{class:'btn sm',type:'button',onclick:()=>open('scrap')},'Scrap / dispose'),
+    h('button',{class:'btn sm',type:'button',onclick:()=>open('adjust')},'Stock adjustment')),form,err);
+  return box;
+}
+
+/* ---------- traceability reports ---------- */
+function consumedRows(q){
+  const m=new Map();
+  for(const t of txs){if(t.type!=='issue'&&t.type!=='return')continue;if(!matchQ(q,t.engine,t.wo))continue;
+    const k=t.engine+'||'+t.wo+'||'+t.barcode;const r=m.get(k)||{engine:t.engine,wo:t.wo,barcode:t.barcode,qty:0,uom:t.uom,partNo:t.partNo,lot:t.lot,po:t.po};
+    r.qty+=t.type==='issue'?t.qty:-t.qty;m.set(k,r)}
+  return [...m.values()].map(r=>{const u=units.get(norm(r.barcode))||{};
+    return {...r,qty:Math.round(r.qty*10000)/10000,desc:u.desc||'',supplier:u.supplier||'',cocId:u.cocId||'',cocName:u.cocName||''}})
+    .filter(r=>r.qty!==0).sort((a,b)=>(a.wo+a.engine+a.partNo).localeCompare(b.wo+b.engine+b.partNo));
+}
+function consumedCard(rows,label){
+  const status=h('span',{class:'hint',style:'margin:0 0 0 8px'});
+  const t=h('table',{},h('tr',{},['Engine','WO','Part','Lot','Barcode','PO','Supplier','CoC','Net qty'].map(x=>h('th',{},x))));
+  rows.forEach(r=>t.append(h('tr',{},h('td',{},r.engine),h('td',{},r.wo),h('td',{class:'code'},r.partNo),h('td',{},r.lot),h('td',{class:'code'},r.barcode),h('td',{},r.po),h('td',{},r.supplier),
+    h('td',{},r.cocId?h('a',{href:'/_blob/'+r.cocId,target:'_blank',rel:'noopener'},r.cocName||'CoC'):tag('bad','none')),h('td',{class:'num'},qtyTxt(r.qty,r.uom)))));
+  return h('section',{class:'card'},h('div',{class:'toolbar'},h('label',{class:'grow'},`Material consumed matching "${label}" (issues minus returns)`),
+    h('button',{class:'btn sm pri',type:'button',onclick:()=>exportTracePdf(rows,label,status)},'Export PDF'),status),h('div',{class:'scroll'},t));
+}
+async function exportTracePdf(rows,label,status){
+  const say_=m=>{if(status)status.textContent=m};
+  if(!window.jspdf||!window.jspdf.jsPDF){say_('PDF library did not load. Check your connection and reload.');return}
+  let dl=null;try{dl=await claude.use('downloads')}catch(e){}
+  if(!dl){say_('Downloads are not available in this view.');return}
+  const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:'a4'});
+  const stamp=new Date().toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
+  doc.setFontSize(16);doc.text('Material consumed - traceability report',14,14);
+  doc.setFontSize(9);doc.setTextColor(90);
+  doc.text(pdfSafe(`Search: "${label}" | Generated ${stamp}`+(job().op?` by ${job().op}`:'')+` | ${rows.length} line(s)`),14,20);
+  const body=rows.map(r=>[r.engine,r.wo,r.partNo,r.desc,r.lot,r.barcode,r.po,r.supplier,r.cocId?(r.cocName||'Yes'):'NO CoC',qtyTxt(r.qty,r.uom)].map(pdfSafe));
+  doc.autoTable({startY:24,head:[['Engine','WO','Part','Description','Lot','Barcode','PO','Supplier','CoC','Net qty']],body,
+    styles:{fontSize:8,cellPadding:1.6},headStyles:{fillColor:[29,95,209]},margin:{left:14,right:14,bottom:14},
+    didParseCell:d=>{if(d.section==='body'&&d.column.index===8&&!rows[d.row.index].cocId)d.cell.styles.textColor=[179,38,30]},
+    didDrawPage:()=>{doc.setFontSize(8);doc.setTextColor(120);doc.text('Page '+doc.internal.getCurrentPageInfo().pageNumber,doc.internal.pageSize.getWidth()-14,doc.internal.pageSize.getHeight()-7,{align:'right'})}});
+  const name='Traceability-'+String(label).replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,30)+'-'+today()+'.pdf';
+  try{await dl.save({filename:name,data:doc.output('blob')});say_('PDF ready: '+name)}catch(e){if(!e||e.code!=='declined')say_('Could not save the PDF: '+((e&&e.message)||''))}
+}
+function lotCards(q){
+  const lots=new Map();
+  for(const u of units.values()){if(u.lot&&String(u.lot).toLowerCase().includes(q)){const a=lots.get(u.lot)||[];a.push(u);lots.set(u.lot,a)}}
+  return [...lots.entries()].slice(0,10).map(([lot,us])=>{
+    const ct=h('table',{},h('tr',{},['Barcode','Part','On hand','Status','Location','PO','Supplier'].map(x=>h('th',{},x))));
+    us.forEach(u=>ct.append(h('tr',{style:'cursor:pointer',onclick:()=>goTrace(u.barcode)},h('td',{class:'code'},u.barcode),h('td',{},u.partNo),h('td',{class:'num'},qtyTxt(u.qty,u.uom)+' of '+u.qtyRecv),
+      h('td',{},isQ(u)?tag('bad','QUARANTINE'):u.qty>0?tag('ok','In stock'):tag('mute','Depleted')),h('td',{},u.location||''),h('td',{},u.po),h('td',{},u.supplier))));
+    const codes=new Set(us.map(u=>norm(u.barcode)));const dist=[];let scrapped=0;
+    for(const u of us)for(const j of issuedByJob(norm(u.barcode)))dist.push({barcode:u.barcode,partNo:u.partNo,uom:u.uom,...j});
+    for(const t of txs)if(t.type==='scrap'&&codes.has(norm(t.barcode)))scrapped+=t.qty;
+    dist.sort((a,b)=>(a.wo+a.engine).localeCompare(b.wo+b.engine));
+    const dt=h('table',{},h('tr',{},['Engine','WO','Barcode','Part','Net qty'].map(x=>h('th',{},x))));
+    dist.forEach(d=>dt.append(h('tr',{style:'cursor:pointer',onclick:()=>goTrace(d.wo)},h('td',{},d.engine),h('td',{},d.wo),h('td',{class:'code'},d.barcode),h('td',{},d.partNo),h('td',{class:'num'},qtyTxt(d.qty,d.uom)))));
+    return h('section',{class:'card'},h('label',{},`Lot ${lot}: reverse lookup (recall)`),
+      h('div',{class:'hint'},`${us.length} container(s); ${dist.length} work order/engine allocation(s)`+(scrapped?`; ${scrapped} scrapped`:'')),
+      h('div',{class:'scroll'},ct),h('label',{style:'margin-top:10px'},'Issued to (net of returns)'),dist.length?h('div',{class:'scroll'},dt):h('div',{class:'empty'},'Not issued to any work order.'))});
+}
+
 /* ---------- LOG ---------- */
 function renderLog(){const q=$('lgfilter').value.trim().toLowerCase();const box=clear($('lglist'));
-  const rows=txs.filter(t=>matchQ(q,t.barcode,t.engine,t.wo,t.op,t.partNo,t.lot,t.po,t.type)).slice(0,500);
+  const rows=txs.filter(t=>matchQ(q,t.barcode,t.engine,t.wo,t.op,t.partNo,t.lot,t.po,t.type,t.reason)).slice(0,500);
   if(!rows.length){box.append(h('div',{class:'empty'},'No transactions.'));return}box.append(txTable(rows,true))}
 
 /* ---------- wiring ---------- */
@@ -523,6 +626,7 @@ $('stpdf').onclick=()=>exportStockPdf();
 ['stfilter','stdepl'].forEach(i=>$(i).addEventListener('input',renderStock));
 $('trq').addEventListener('input',renderTrace);$('lgfilter').addEventListener('input',renderLog);
 ['engine','wo','op'].forEach(k=>{$(k).value=LS.get('ct_'+k,'');$(k).addEventListener('input',()=>LS.set('ct_'+k,$(k).value))});
+$('reqcoc').checked=LS.get('ct_reqcoc',false);$('reqcoc').addEventListener('change',()=>LS.set('ct_reqcoc',$('reqcoc').checked));
 $('quick').checked=LS.get('ct_quick',false);$('quick').addEventListener('change',()=>LS.set('ct_quick',$('quick').checked));
 document.addEventListener('click',e=>{if(tab==='issue'&&!$('ovl').classList.contains('on')&&!e.target.closest('input,button,select,a,textarea,label'))$('scan').focus()});
 
